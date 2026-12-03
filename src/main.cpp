@@ -10,11 +10,22 @@
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void process_input(GLFWwindow* window);
 
-const unsigned int SCR_WIDTH = 800;
-const unsigned int SCR_HEIGHT = 600;
-
-// exists for the exercise
-float mix_amount = 0.2f;
+// --GLOBALS---
+//
+// size settings
+const unsigned int SCR_WIDTH  { 800 };
+const unsigned int SCR_HEIGHT { 600 };
+// useful globals, texture mix and timing
+float mix_amount    { 0.2f };
+float delta_time    { 0.0f };
+float last_frame    { 0.0f };
+float current_frame { 0.0f };
+// exists for the camera mov for process input
+glm::vec3 camera_pos    = glm::vec3(0.0f, 0.0f, 3.0f);
+glm::vec3 camera_front  = glm::vec3(0.0f, 0.0f, -1.0f);
+glm::vec3 camera_up     = glm::vec3(0.0f, 1.0f, 0.0f);
+//
+// ---GLOBALS---
 
 int main()
 {
@@ -41,12 +52,14 @@ int main()
         return 1;
     }
 
-    // configure global opengl state
-    // -----------------------------
+    // ---CONFIGURE GLOBAL OPENGL STATE---
+    //
     // it is recommended that viewport should be set up before the first draw so that 
     // your first frame will be in correct size;
     glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
     glEnable(GL_DEPTH_TEST);
+    //
+    // ---CONFIGURE GLOBAL OPENGL STATE---
 
     Shader our_shader("../resources/shader.vs", "../resources/shader.fs");
 
@@ -188,79 +201,105 @@ int main()
     stbi_image_free(data);
     glBindTexture(GL_TEXTURE_2D, 0);
 
+    // ---SET UNIFORMS---
+    //
     // you gotta use the shader program to set uniforms
     our_shader.use();
     // either set it manually like so:
     glUniform1i(glGetUniformLocation(our_shader.get_program_id(), "a_texture1"), 0);
     // or set it via the texture class
     our_shader.set("a_texture2", 1);
-    // for the exercise, to control the mixture amount. INITIAL VALUE
+    // for the exercise, to control the mixture amount. initial value.
     our_shader.set("mix_amount", mix_amount);
+    //
+    // ---SET UNIFORMS---
 
     // pass projection matrix to shader (as projection matrix rarely changes 
-    //there's no need to do this per frame)
-    glm::mat4 projection = glm::perspective(glm::radians(45.0f), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 100.0f);
+    // there's no need to do this per frame)
+    glm::mat4 projection = glm::perspective(glm::radians(45.0f), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 50.0f);
     our_shader.set("projection", 1, GL_FALSE, &projection[0][0]);
 
+    // ---RENDER LOOP---
+    //
     while (!glfwWindowShouldClose(window))
     {
+        // timing calculation
+        // ------------------
+        current_frame = glfwGetTime();
+        delta_time      = current_frame - last_frame;
+        last_frame      = current_frame;
+
+        // input
+        // -----
         process_input(window);
+
+        // render
+        // ------
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        // shader program for the textured rectangle
+        // program use. you can bind textures without this anyways
+        // -----------
         our_shader.use();
 
-        // bind Texture
+        // texture
+        // -------
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, textures[0]);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, textures[1]);
 
-        // for the exercise, to control the mixture amount
+        // uniform mixture amount
+        // ----------------------
         our_shader.set("mix_amount", mix_amount);
 
         // camera/view transformation
-        // make sure to initialize matrix to identity matrix first
-        // lookat function requires
-        //- camera position vec3 (not the scene position)
-        //- target position vec3 
-        //- vector that represents the up vector in world space vec3
-            //(the up vector we used for calculating the right vector)
-        glm::mat4 view = glm::mat4(1.0f);
-        float radius = 10.0f;
-        float cam_x = static_cast<float>(radius * sin(glfwGetTime()));
-        float cam_z = static_cast<float>(radius * cos(glfwGetTime()));
-        view = glm::lookAt(glm::vec3(cam_x, 0.0f, cam_z), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        // --------------------------
+        /*
+        make sure to initialize matrix to identity matrix first
+        lookat function requires 3 params
+        - camera position vec3 (not the scene position)
+        - target position vec3 (this is not direction vector!, direction vector: targetpos - camerapos)
+        - vector that represents the up vector in world space vec3
+            (the up vector we used for calculating the right vector) */
+        glm::mat4 view = glm::lookAt(camera_pos, camera_pos + camera_front, camera_up);
         our_shader.set("view", 1, GL_FALSE, &view[0][0]);
 
         // render boxes
+        // ------------
         glBindVertexArray(VAO);
         for (unsigned int i = 0; i < 10; i++)
         {
-            // calculate the model matrix for each object and pass it to shader before drawing
-            // nothing complex here
+            // model order, SRT
+            // ----------------
+            float angle = 20.0f * i;
             glm::mat4 model = glm::mat4(1.0f);
             model = glm::translate(model, cube_positions[i]);
-            float angle = 20.0f * i;
             model = glm::rotate(model, glm::radians(angle), glm::vec3(1.0f, 0.3f, 0.5f));
+            model = glm::scale(model, glm::vec3(1.0f));
             our_shader.set("model", 1, GL_FALSE, &model[0][0]);
             glDrawArrays(GL_TRIANGLES, 0, 36);
         }
 
-        // unbind all of them to make it look more organized, you may not need tho
+        // unbind
+        // ------
         glBindTexture(GL_TEXTURE_2D, 0);
         glBindVertexArray(0);
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
+    //
+    // ---RENDER LOOP---
 
+    // ---CLEAN---
+    //
     glDeleteTextures(2, &textures[0]);
     glDeleteVertexArrays(1, &VAO);
     glDeleteBuffers(1, &VBO);
     glDeleteProgram(our_shader.get_program_id());
-
     glfwTerminate();
+    //
+    // ---CLEAN---
 
     return 0;
 }
@@ -272,18 +311,43 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 
 void process_input(GLFWwindow* window)
 {
+    // ---UTILITIES---
+    //
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-        glfwSetWindowShouldClose(window, true);
+    glfwSetWindowShouldClose(window, true);
+    //
+    // ---UTILITIES---
 
+    // ---CAMERA MOVEMENT---
+    //
+    const float camera_speed { 2.5f * delta_time };
     if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-    
+        camera_pos += camera_speed * camera_front;
     if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+        camera_pos -= camera_speed * camera_front;
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+        camera_pos -= glm::normalize(glm::cross(camera_front, camera_up)) * camera_speed;
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+        camera_pos += glm::normalize(glm::cross(camera_front, camera_up)) * camera_speed;
+    //
+    // ---CAMERA MOVEMENT---
+
+    // ---FILL OR LINE---
+    //
+    if (glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS)
+        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    if (glfwGetKey(window, GLFW_KEY_P) == GLFW_PRESS)
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    //
+    // ---FILL OR LINE---
 
+    // ---MIXTURE TEXTURES---
+    //
+    const float mix_speed { 0.5f * delta_time };
     if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-        mix_amount = glm::clamp(mix_amount + 0.01f, 0.0f, 1.0f);
-
+        mix_amount = glm::clamp(mix_amount + mix_speed, 0.0f, 1.0f);
     if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-        mix_amount = glm::clamp(mix_amount - 0.01f, 0.0f, 1.0f);
+        mix_amount = glm::clamp(mix_amount - mix_speed, 0.0f, 1.0f);
+    //
+    // ---MIXTURE TEXTURES---
 }
