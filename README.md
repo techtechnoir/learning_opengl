@@ -1,3 +1,5 @@
+All credits go to https://learnopengl.com/. This repo is nothing but a personal practice.
+
 To make it run on your workbench, you may need to put glad.h in your include (if you do not have yet).
 Make sure you have GLFW library too.
 
