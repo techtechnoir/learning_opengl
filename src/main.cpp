@@ -9,6 +9,9 @@
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void process_input(GLFWwindow* window);
+void mouse_callback(GLFWwindow* window, double xpos, double ypos);
+void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
+
 
 // --GLOBALS---
 //
@@ -24,6 +27,15 @@ float current_frame { 0.0f };
 glm::vec3 camera_pos    = glm::vec3(0.0f, 0.0f, 3.0f);
 glm::vec3 camera_front  = glm::vec3(0.0f, 0.0f, -1.0f);
 glm::vec3 camera_up     = glm::vec3(0.0f, 1.0f, 0.0f);
+// exists for the camera mouse input
+// yaw is initialized to -90.0 degrees since a yaw of 0.0 results in a direction vector 
+// pointing to the right so we initially rotate a bit to the left.float yaw { -90.0f };
+bool  first_mouse   { true };
+float yaw           { -90.0f };
+float pitch         { 0.0f };
+float last_x        { SCR_WIDTH / 2.0f };
+float last_y        { SCR_HEIGHT / 2.0f };
+float fov           { 45.0f };
 //
 // ---GLOBALS---
 
@@ -44,6 +56,10 @@ int main()
 
     glfwMakeContextCurrent(window);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
+    glfwSetCursorPosCallback(window, mouse_callback);
+    glfwSetScrollCallback(window, scroll_callback);
+    // To tell gflw to capture our mouse
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
     {
@@ -214,18 +230,13 @@ int main()
     //
     // ---SET UNIFORMS---
 
-    // pass projection matrix to shader (as projection matrix rarely changes 
-    // there's no need to do this per frame)
-    glm::mat4 projection = glm::perspective(glm::radians(45.0f), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 50.0f);
-    our_shader.set("projection", 1, GL_FALSE, &projection[0][0]);
-
     // ---RENDER LOOP---
     //
     while (!glfwWindowShouldClose(window))
     {
         // timing calculation
         // ------------------
-        current_frame = glfwGetTime();
+        current_frame   = static_cast<float>(glfwGetTime());
         delta_time      = current_frame - last_frame;
         last_frame      = current_frame;
 
@@ -255,6 +266,9 @@ int main()
 
         // camera/view transformation
         // --------------------------
+        // pass projection matrix to shader (note that in this case it could change every frame)
+        glm::mat4 projection = glm::perspective(glm::radians(fov), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 50.0f);
+        our_shader.set("projection", 1, GL_FALSE, &projection[0][0]);
         /*
         make sure to initialize matrix to identity matrix first
         lookat function requires 3 params
@@ -350,4 +364,62 @@ void process_input(GLFWwindow* window)
         mix_amount = glm::clamp(mix_amount - mix_speed, 0.0f, 1.0f);
     //
     // ---MIXTURE TEXTURES---
+}
+
+void mouse_callback(GLFWwindow* window, double xpos_in, double ypos_in)
+{
+    float xpos = static_cast<float>(xpos_in);
+    float ypos = static_cast<float>(ypos_in);
+
+    if (first_mouse)
+    {
+        last_x = xpos;
+        last_y = ypos;
+        first_mouse = false;
+    }
+
+    float xoffset = xpos - last_x;
+    float yoffset = last_y - ypos; // reversed since y-coordinates go from bottom to top
+
+    last_x = xpos;
+    last_y = ypos;
+
+    float sensitivity = 0.1f; // change this value to your liking
+    xoffset *= sensitivity;
+    yoffset *= sensitivity;
+
+    yaw += xoffset;
+    pitch += yoffset;
+
+    // make sure that when pitch is out of bounds, screen doesn't get flipped
+    if (pitch > 89.0f)
+    {
+        pitch = 89.0f;
+    }
+        
+    if (pitch < -89.0f)
+    {
+        pitch = -89.0f;
+    }
+
+    glm::vec3 front;
+    front.x = cos(glm::radians(yaw)) * cos(glm::radians(pitch));
+    front.y = sin(glm::radians(pitch));
+    front.z = sin(glm::radians(yaw)) * cos(glm::radians(pitch));
+    camera_front = glm::normalize(front);
+}
+
+void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
+{
+    fov -= (float)yoffset;
+    
+    if (fov < 1.0f)
+    {
+        fov = 1.0f;
+    }
+
+    if (fov > 45.0f)
+    {
+        fov = 45.0f;
+    }
 }
